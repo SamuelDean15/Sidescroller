@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-const ASSET = `${import.meta.env.BASE_URL}assets/`;
+const ASSET = `${import.meta.env.BASE_URL}`;
 const characters = [
   { id: "barbarian", name: "Barbarian", description: "Close-range melee • quick strikes", attack: "melee" },
   { id: "archer", name: "Archer", description: "Fast arrows • precise range", attack: "arrow" },
