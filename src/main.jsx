@@ -1,0 +1,307 @@
+
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "./style.css";
+
+const ASSET = `${import.meta.env.BASE_URL}assets/`;
+const characters = [
+  { id: "barbarian", name: "Barbarian", description: "Close-range melee • quick strikes", attack: "melee" },
+  { id: "archer", name: "Archer", description: "Fast arrows • precise range", attack: "arrow" },
+  { id: "mage", name: "Mage", description: "Slow fireballs • area damage", attack: "fireball" }
+];
+
+function App() {
+  const canvasRef = useRef(null);
+  const gameRef = useRef(null);
+  const [screen, setScreen] = useState("menu");
+  const [selected, setSelected] = useState("barbarian");
+  const [hud, setHud] = useState({ lives: 3, bossHp: 5, kills: 0 });
+  const [muted, setMuted] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    const W = 960, H = 540;
+    const img = {};
+    const paths = {
+      bg: "graveyard-background.webp", barbarian: "Barbarian.gif", archer: "Archer.gif",
+      mage: "Wizard.gif", enemy: "skeleton-enemy.gif", boss: "skeleton-boss.gif"
+    };
+    let loaded = 0;
+    Object.entries(paths).forEach(([key, file]) => {
+      img[key] = new Image();
+      img[key].src = ASSET + file;
+      img[key].onload = () => { loaded++; };
+    });
+
+    const game = {
+      active: false, last: 0, camera: 0, world: 4200, player: null,
+      platforms: [], enemies: [], projectiles: [], effects: [], boss: null,
+      keys: {}, lastShot: 0, invuln: 0, spawnTimer: 0, bossOrbTimer: 0,
+      onHud: (v) => setHud(v), onScreen: (v) => setScreen(v),
+      character: selected, images: img
+    };
+    gameRef.current = game;
+
+    const makeLevel = () => {
+      game.platforms = [{x:0,y:472,w:4200,h:90,ground:true}];
+      const ledges = [
+        [280,390,170],[560,330,150],[830,405,190],[1120,350,180],[1420,300,160],
+        [1730,390,190],[2040,330,170],[2350,385,180],[2650,315,180],[2960,380,200],
+        [3290,330,180],[3580,400,180]
+      ];
+      ledges.forEach(([x,y,w])=>game.platforms.push({x,y,w,h:22}));
+      game.enemies = [];
+      [480,760,1040,1320,1610,1900,2200,2490,2790,3100,3400,3690].forEach((x,i)=>
+        game.enemies.push({x,y:430,vx:i%2? -0.65:0.65,w:34,h:42,hp:1,alive:true,state:"walk",anim:0,death:0})
+      );
+      game.projectiles = []; game.effects = [];
+      game.boss = {x:3890,y:335,w:170,h:137,hp:5,alive:true,anim:0};
+      game.player = {x:70,y:390,vx:0,vy:0,w:42,h:62,face:1,onGround:false,lives:3,hit:0,state:"idle",attack:0,anim:0,dead:false};
+      game.camera=0; game.lastShot=0; game.invuln=0; game.spawnTimer=2.6; game.bossOrbTimer=1.8;
+      game.active=true;
+      game.onHud({lives:3,bossHp:5,kills:0});
+      game.onScreen("playing");
+    };
+    game.start = makeLevel;
+
+    const drawKeyed = (image, sx, sy, sw, sh, dx, dy, dw, dh, keyMode="sheet") => {
+      if (!image?.complete || !image.naturalWidth) return false;
+      const off = document.createElement("canvas"); off.width=sw; off.height=sh;
+      const o=off.getContext("2d",{willReadFrequently:true});
+      o.drawImage(image,sx,sy,sw,sh,0,0,sw,sh);
+      try {
+        const data=o.getImageData(0,0,sw,sh), p=data.data;
+        for(let i=0;i<p.length;i+=4){
+          const r=p[i],g=p[i+1],b=p[i+2];
+          if(keyMode==="sheet"){
+            // The uploaded character sheets use a three-tone slate checker/stripe background.
+            const neutral=Math.max(r,g,b)-Math.min(r,g,b)<24;
+            if(neutral && r>48 && r<105 && g>43 && g<100 && b>52 && b<115) p[i+3]=0;
+          } else if(keyMode==="panel"){
+            // Remove the dark-purple presentation panel behind the skeleton knight.
+            if(r<65 && g<60 && b<78 && Math.max(r,g,b)-Math.min(r,g,b)<25) p[i+3]=0;
+          } else if(keyMode==="boss"){
+            if(r<95 && g<95 && b<95 && Math.max(r,g,b)-Math.min(r,g,b)<22) p[i+3]=0;
+          }
+        }
+        o.putImageData(data,0,0);
+      } catch(e) {}
+      ctx.save(); ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(off,dx,dy,dw,dh); ctx.restore();
+      return true;
+    };
+
+    const sprite = (kind, state, x, y, w, h, face=1, anim=0) => {
+      const im=img[kind];
+      if(!im?.complete || !im.naturalWidth) return false;
+      let r;
+      if(kind==="barbarian"){
+        r = {idle:[180,70,160,165],walk:[385,48,150,165],attack:[585,70,170,170],hit:[370,265,160,155],death:[570,265,165,155]}[state] || [180,70,160,165];
+      } else if(kind==="archer"){
+        r = {idle:[35,55,110,125],walk:[165,55,110,125],attack:[295,55,110,125],hit:[425,55,110,125],death:[555,55,110,125]}[state] || [35,55,110,125];
+      } else if(kind==="mage"){
+        r = {idle:[80,130,145,155],walk:[335,130,145,155],attack:[585,130,145,155],hit:[200,290,145,150],death:[470,290,145,150]}[state] || [80,130,145,155];
+      } else if(kind==="enemy"){
+        r=[72,120,120,150];
+      } else if(kind==="boss"){
+        r=[0,0,800,860];
+      }
+      const [sx,sy,sw,sh]=r;
+      ctx.save();
+      if(face<0){ctx.translate(x+w,y);ctx.scale(-1,1);x=0;y=0;} 
+      const ok=drawKeyed(im,sx,sy,sw,sh,x,y,w,h,kind==="enemy"?"panel":kind==="boss"?"boss":"sheet");
+      ctx.restore();
+      return ok;
+    };
+
+    const drawFallbackHero=(x,y,w,h,color="#e5b46c")=>{
+      ctx.fillStyle=color;ctx.fillRect(x+12,y+8,18,22);
+      ctx.fillStyle="#292536";ctx.fillRect(x+10,y+30,24,22);
+      ctx.fillRect(x+8,y+50,10,12);ctx.fillRect(x+26,y+50,10,12);
+    };
+
+    const draw = (dt) => {
+      ctx.clearRect(0,0,W,H);
+      // Parallax graveyard background.
+      if(img.bg?.complete && img.bg.naturalWidth){
+        ctx.drawImage(img.bg,0,0,480,270,0,0,W,H);
+        ctx.globalAlpha=.45;ctx.drawImage(img.bg,0,0,480,270, -game.camera*.18%W,0,W,H);ctx.globalAlpha=1;
+      } else {ctx.fillStyle="#252333";ctx.fillRect(0,0,W,H);}
+      ctx.save();ctx.translate(-game.camera,0);
+      // distant mist and moonlit atmosphere
+      ctx.fillStyle="rgba(24,20,35,.20)";ctx.fillRect(game.camera,0,W,H);
+      // Platforms and graveyard stonework
+      game.platforms.forEach((p)=>{
+        if(p.ground){
+          ctx.fillStyle="#25202c";ctx.fillRect(p.x,p.y,p.w,p.h);
+          ctx.fillStyle="#435b3b";ctx.fillRect(p.x,p.y,p.w,8);
+          for(let x=p.x;x<p.x+p.w;x+=34){ctx.fillStyle=(Math.floor(x/34)%2?"#51424b":"#5d4b50");ctx.fillRect(x,p.y+10,31,18);ctx.fillStyle="#332d39";ctx.fillRect(x,p.y+30,31,3);}
+        } else {
+          ctx.fillStyle="#55515e";ctx.fillRect(p.x,p.y,p.w,p.h);
+          ctx.fillStyle="#918b91";ctx.fillRect(p.x,p.y,p.w,5);
+          ctx.fillStyle="#373440";ctx.fillRect(p.x+4,p.y+6,p.w-8,p.h-7);
+          for(let x=p.x+20;x<p.x+p.w;x+=48){ctx.fillStyle="#716b75";ctx.fillRect(x,p.y+7,2,10);}
+        }
+      });
+      // Enemy patrols
+      game.enemies.forEach(e=>{
+        if(!e.alive) {
+          if(e.death<.5){ctx.globalAlpha=1-e.death*2;sprite("enemy","death",e.x-8,e.y-16,52,60,e.vx>0?1:-1,e.anim);ctx.globalAlpha=1;}
+          return;
+        }
+        sprite("enemy","walk",e.x-8,e.y-18,52,60,e.vx>0?1:-1,e.anim) || drawFallbackHero(e.x,e.y,34,42,"#ded4ad");
+      });
+      // Boss encounter
+      if(game.boss?.alive){
+        sprite("boss","idle",game.boss.x,game.boss.y,game.boss.w,game.boss.h,1,game.boss.anim);
+        ctx.fillStyle="#211d2a";ctx.fillRect(game.boss.x+25,game.boss.y-18,120,9);
+        ctx.fillStyle="#a83f52";ctx.fillRect(game.boss.x+25,game.boss.y-18,120*(game.boss.hp/5),9);
+      }
+      // Player projectiles and melee effect
+      game.projectiles.forEach(p=>{
+        if(p.type==="arrow"){ctx.fillStyle="#d7c18d";ctx.fillRect(p.x,p.y,24,4);ctx.fillStyle="#e7e1d0";ctx.fillRect(p.x+(p.vx>0?20:0),p.y-2,5,8);}
+        else if(p.type==="fireball"){ctx.fillStyle="#ff9b36";ctx.beginPath();ctx.arc(p.x,p.y,12,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff0a1";ctx.beginPath();ctx.arc(p.x,p.y,6,0,Math.PI*2);ctx.fill();}
+        else {ctx.fillStyle="#15121d";ctx.beginPath();ctx.arc(p.x,p.y,12,0,Math.PI*2);ctx.fill();ctx.fillStyle="#69616d";ctx.beginPath();ctx.arc(p.x-3,p.y-3,4,0,Math.PI*2);ctx.fill();}
+      });
+      game.effects.forEach(e=>{ctx.globalAlpha=Math.max(0,1-e.t/.35);ctx.strokeStyle="#ffd27c";ctx.lineWidth=5;ctx.beginPath();ctx.arc(e.x,e.y,16+e.t*55,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;});
+      const p=game.player;
+      if(p){
+        if(p.hit>0 && Math.floor(p.hit*18)%2===0) ctx.globalAlpha=.35;
+        sprite(game.character,p.state,p.x-13,p.y-16,68,82,p.face,p.anim) || drawFallbackHero(p.x,p.y,p.w,p.h);
+        ctx.globalAlpha=1;
+      }
+      ctx.restore();
+      // Controls hint
+      ctx.fillStyle="rgba(20,17,28,.65)";ctx.fillRect(14,12,310,34);
+      ctx.fillStyle="#f5e9cf";ctx.font="13px monospace";ctx.fillText("← → MOVE     ↑ JUMP     SPACE ATTACK",25,34);
+    };
+
+    const damagePlayer=()=>{
+      const p=game.player;if(!p||p.hit>0)return;
+      p.lives--;p.hit=1.25;p.vy=-6;
+      game.onHud({lives:p.lives,bossHp:game.boss.hp,kills:game.enemies.filter(e=>!e.alive).length});
+      if(p.lives<=0){game.active=false;game.onScreen("lost");}
+    };
+    const damageBoss=()=>{
+      if(!game.boss.alive)return;
+      game.boss.hp--;
+      game.effects.push({x:game.boss.x+75,y:game.boss.y+70,t:0});
+      game.onHud({lives:game.player.lives,bossHp:game.boss.hp,kills:game.enemies.filter(e=>!e.alive).length});
+      if(game.boss.hp<=0){game.boss.alive=false;game.active=false;game.onScreen("won");}
+    };
+    const attack=()=>{
+      const p=game.player;if(!game.active||p.attack>0)return;
+      const now=performance.now()/1000;
+      if(game.character==="barbarian"){
+        p.attack=.38;
+        game.effects.push({x:p.x+p.face*48,y:p.y+25,t:0,melee:true,face:p.face});
+        if(game.boss.alive && Math.abs((p.x+p.face*55)-game.boss.x)<115)damageBoss();
+        game.enemies.forEach(e=>{if(e.alive&&Math.abs((p.x+p.face*45)-e.x)<65){e.alive=false;e.death=0;}});
+      } else if(game.character==="archer"){
+        if(now-game.lastShot<.22)return;p.attack=.22;game.lastShot=now;
+        game.projectiles.push({type:"arrow",x:p.x+p.face*35,y:p.y+24,vx:p.face*10,vy:0,life:1.3});
+      } else {
+        if(now-game.lastShot<1.05)return;p.attack=.65;game.lastShot=now;
+        game.projectiles.push({type:"fireball",x:p.x+p.face*35,y:p.y+24,vx:p.face*5,vy:-1.3,life:1.8});
+      }
+    };
+
+    const update=(dt)=>{
+      if(!game.active)return;
+      const p=game.player;
+      p.anim+=dt*9;
+      p.hit=Math.max(0,p.hit-dt);p.attack=Math.max(0,p.attack-dt);
+      p.vx=0;
+      if(game.keys.ArrowLeft){p.vx=-3.1;p.face=-1;}
+      if(game.keys.ArrowRight){p.vx=3.1;p.face=1;}
+      p.x=Math.max(0,Math.min(game.world-p.w,p.x+p.vx));
+      if(game.keys.ArrowUp && p.onGround){p.vy=-10.8;p.onGround=false;}
+      p.vy=Math.min(12,p.vy+.52);
+      const oldY=p.y;p.y+=p.vy;p.onGround=false;
+      game.platforms.forEach(pl=>{
+        if(p.x+p.w>pl.x&&p.x<pl.x+pl.w&&oldY+p.h<=pl.y+8&&p.y+p.h>=pl.y&&p.vy>=0){p.y=pl.y-p.h;p.vy=0;p.onGround=true;}
+      });
+      if(p.y>H+80)damagePlayer();
+      p.state=p.hit>0?"hit":p.attack>0?"attack":p.vx!==0?"walk":"idle";
+      game.enemies.forEach(e=>{
+        if(!e.alive){e.death+=dt;return;}
+        e.anim+=dt*8;e.x+=e.vx;
+        if(e.x<80||e.x>game.world-300)e.vx*=-1;
+        if(Math.abs((p.x+p.w/2)-(e.x+e.w/2))<31&&Math.abs((p.y+p.h)-(e.y+e.h))<48){
+          if(p.vy>1&&p.y+p.h<e.y+18){e.alive=false;e.death=0;p.vy=-7;}
+          else damagePlayer();
+        }
+      });
+      game.projectiles.forEach(pr=>{
+        pr.x+=pr.vx;pr.y+=pr.vy;pr.life-=dt;
+        if(pr.type==="orb"){
+          if(Math.hypot(pr.x-(p.x+p.w/2),pr.y-(p.y+p.h/2))<27){pr.life=0;damagePlayer();}
+        } else {
+          game.enemies.forEach(e=>{if(e.alive&&Math.abs(pr.x-e.x)<28&&Math.abs(pr.y-e.y)<35){e.alive=false;e.death=0;pr.life=0;}});
+          if(game.boss.alive&&Math.abs(pr.x-(game.boss.x+80))<100&&Math.abs(pr.y-(game.boss.y+70))<90){
+            pr.life=0;
+            if(pr.type==="arrow")damageBoss();
+            else {damageBoss();game.effects.push({x:pr.x,y:pr.y,t:0});}
+          }
+        }
+      });
+      game.projectiles=game.projectiles.filter(pr=>pr.life>0&&pr.x>-100&&pr.x<game.world+100);
+      game.effects.forEach(e=>e.t+=dt);game.effects=game.effects.filter(e=>e.t<.35);
+      game.boss.anim+=dt*3;
+      if(game.boss.alive){
+        game.bossOrbTimer-=dt;
+        if(game.bossOrbTimer<=0){
+          game.projectiles.push({type:"orb",x:game.boss.x+35,y:game.boss.y+78,vx:-3.7,vy:(p.y<game.boss.y?-.4:.4),life:3});
+          game.bossOrbTimer=2.1;
+        }
+        game.spawnTimer-=dt;
+        if(game.spawnTimer<=0){
+          const sx=Math.max(game.camera+40,game.boss.x-230);
+          game.enemies.push({x:sx,y:430,vx:-.8,w:34,h:42,hp:1,alive:true,state:"walk",anim:0,death:0});
+          game.spawnTimer=4.3;
+        }
+      }
+      game.camera=Math.max(0,Math.min(game.world-W,p.x-W*.38));
+      if(p.x>game.boss.x-210)game.camera=Math.min(game.world-W,game.boss.x-W*.78);
+      game.onHud({lives:p.lives,bossHp:game.boss.hp,kills:game.enemies.filter(e=>!e.alive).length});
+    };
+
+    let raf;
+    const loop=(t)=>{
+      const dt=Math.min(.033,(t-game.last)/1000||0);game.last=t;
+      update(dt);draw(dt);raf=requestAnimationFrame(loop);
+    };
+    raf=requestAnimationFrame(loop);
+
+    const keydown=(e)=>{
+      if(["ArrowLeft","ArrowRight","ArrowUp","Space"].includes(e.code))e.preventDefault();
+      game.keys[e.code==="Space"?"Space":e.code]=true;
+      if(e.code==="Space")attack();
+    };
+    const keyup=(e)=>{game.keys[e.code==="Space"?"Space":e.code]=false;};
+    window.addEventListener("keydown",keydown);window.addEventListener("keyup",keyup);
+    return ()=>{cancelAnimationFrame(raf);window.removeEventListener("keydown",keydown);window.removeEventListener("keyup",keyup);game.active=false;};
+  }, [selected]);
+
+  const begin = () => gameRef.current?.start();
+  return <main className="app">
+    <header><div className="brand"><span className="sigil">✥</span><div><div className="eyebrow">A SIDE-SCROLLING ADVENTURE</div><h1>GRAVEYARD QUEST</h1></div></div><div className="header-note">THREE LIVES. ONE HAUNTED ROAD.</div></header>
+    <section className="stage">
+      <canvas ref={canvasRef} width="960" height="540" />
+      {screen==="menu" && <div className="overlay">
+        <div className="panel title-panel"><div className="eyebrow">THE DEAD HAVE RISEN</div><h2>Choose Your Hero</h2><p>Cross the haunted graveyard. Survive the skeleton horde. Defeat the Warden.</p>
+          <div className="choices">{characters.map(c=><button key={c.id} className={"choice "+(selected===c.id?"selected":"")} onClick={()=>setSelected(c.id)}>
+            <div className={"portrait "+c.id}>{c.id==="barbarian"?"⚔":c.id==="archer"?"➶":"✧"}</div><strong>{c.name}</strong><small>{c.description}</small>
+          </button>)}</div>
+          <button className="primary" onClick={begin}>BEGIN ADVENTURE</button>
+        </div>
+      </div>}
+      {screen==="playing" && <div className="hud"><span>♥ {hud.lives} LIVES</span><span>☠ {hud.kills} SKELETONS</span><span className="boss-hud">WARDEN {hud.bossHp}/5</span></div>}
+      {screen==="won" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE GRAVEYARD IS SILENT</div><h2>VICTORY!</h2><p>You defeated the Warden and survived the haunted road.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
+      {screen==="lost" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE DEAD CLAIM ANOTHER</div><h2>GAME OVER</h2><p>Your three lives are gone. The graveyard awaits another attempt.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
+    </section>
+    <footer><span>← → MOVE</span><span>↑ JUMP</span><span>SPACE ATTACK</span><span>DEFEAT THE WARDEN: 5 HITS</span></footer>
+  </main>;
+}
+createRoot(document.getElementById("root")).render(<App />);
