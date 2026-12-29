@@ -73,7 +73,7 @@ function App() {
   // Place skeletons on the surface of a platform.
   const addEnemy = (platform, x, direction=1) => {
     const minX = platform.x + 8;
-    const maxX = platform.x + platform.w - 42;
+    const maxX = platform.x + platform.w - 60;
 
     game.enemies.push({
       x:Math.max(minX,Math.min(maxX,x)),
@@ -273,7 +273,14 @@ function App() {
         game.projectiles.push({type:"arrow",x:p.x+p.face*35,y:p.y+24,vx:p.face*10,vy:0,life:1.3});
       } else {
         if(now-game.lastShot<1.05)return;p.attack=.65;game.lastShot=now;
-        game.projectiles.push({type:"fireball",x:p.x+p.face*35,y:p.y+24,vx:p.face*5,vy:0,life:1.8});
+        game.projectiles.push({type:"fireball",
+  x:p.x+p.face*35,
+  y:p.y+24,
+  startY:p.y+24,
+  vx:p.face*5,
+  vy:0,
+  life:1.8
+});
       }
     };
 
@@ -300,19 +307,16 @@ function App() {
     return;
   }
 
-  e.anim+=dt*8;
-  e.x+=e.vx;
+  e.anim += dt * 8;
+e.x += e.vx * dt * 60;
 
-  // Patrol back and forth within the platform.
-  if(e.x<=e.minX){
-    e.x=e.minX;
-    e.vx=Math.abs(e.vx);
-  }
-
-  if(e.x>=e.maxX){
-    e.x=e.maxX;
-    e.vx=-Math.abs(e.vx);
-  }
+if(e.x <= e.minX) {
+  e.x = e.minX;
+  e.vx = Math.abs(e.vx);
+} else if(e.x >= e.maxX) {
+  e.x = e.maxX;
+  e.vx = -Math.abs(e.vx);
+}
 
   // Check actual overlap between player and skeleton.
   const overlapping =
@@ -334,7 +338,15 @@ function App() {
   }
 });
       game.projectiles.forEach(pr=>{
-        pr.x+=pr.vx;pr.y+=pr.vy;pr.life-=dt;
+        pr.x += pr.vx;
+
+if(pr.type === "fireball") {
+  pr.y = pr.startY;
+} else {
+  pr.y += pr.vy;
+}
+
+pr.life -= dt;
         if(pr.type==="orb"){
           if(Math.hypot(pr.x-(p.x+p.w/2),pr.y-(p.y+p.h/2))<27){pr.life=0;damagePlayer();}
         } else {
@@ -373,7 +385,7 @@ if(pl){
 
   game.enemies.push({
     x:sx,
-    y:pl.y-42,
+    y:pl.y-60,
     vx:-0.8,
     minX,
     maxX,
