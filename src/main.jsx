@@ -18,21 +18,41 @@ function App() {
   const [hud, setHud] = useState({ lives: 3, bossHp: 5, kills: 0 });
   const [muted, setMuted] = useState(false);
   const touchPointers = useRef({ left: new Set(), right: new Set() });
+  const pendingTouches = useRef(new Map());
+  const HOLD_TO_MOVE_MS = 350;
 
   const startMove = (direction, e) => {
     e.preventDefault();
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    touchPointers.current[direction].add(e.pointerId);
-    const game = gameRef.current;
-    if(game) game.keys[direction === "left" ? "ArrowLeft" : "ArrowRight"] = true;
+
+    // A short press is a jump. Only a deliberate hold starts walking.
+    const touch = { direction, moving: false, timer: null };
+    touch.timer = window.setTimeout(() => {
+      touch.moving = true;
+      touchPointers.current[direction].add(e.pointerId);
+      const game = gameRef.current;
+      if(game) game.keys[direction === "left" ? "ArrowLeft" : "ArrowRight"] = true;
+    }, HOLD_TO_MOVE_MS);
+    pendingTouches.current.set(e.pointerId, touch);
   };
 
   const stopMove = (direction, e) => {
-    touchPointers.current[direction].delete(e.pointerId);
-    const game = gameRef.current;
-    if(game) game.keys[direction === "left" ? "ArrowLeft" : "ArrowRight"] =
-      touchPointers.current[direction].size > 0;
+    const touch = pendingTouches.current.get(e.pointerId);
+    if(!touch) return;
+
+    window.clearTimeout(touch.timer);
+    pendingTouches.current.delete(e.pointerId);
+
+    if(touch.moving) {
+      touchPointers.current[touch.direction].delete(e.pointerId);
+      const game = gameRef.current;
+      if(game) game.keys[touch.direction === "left" ? "ArrowLeft" : "ArrowRight"] =
+        touchPointers.current[touch.direction].size > 0;
+    } else if(e.type === "pointerup") {
+      // Released before the hold threshold: treat it as a tap.
+      gameRef.current && (gameRef.current.jumpQueued = true);
+    }
   };
 
   const touchJump = (e) => {
@@ -47,6 +67,10 @@ function App() {
   };
 
   const clearTouchMovement = () => {
+    for(const touch of pendingTouches.current.values()) {
+      window.clearTimeout(touch.timer);
+    }
+    pendingTouches.current.clear();
     touchPointers.current.left.clear();
     touchPointers.current.right.clear();
     const game = gameRef.current;
