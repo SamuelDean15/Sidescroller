@@ -29,13 +29,12 @@ footer{display:flex;justify-content:center;gap:26px;flex-wrap:wrap;padding:18px 
 /* Touch controls are enabled only on touch-first devices. */
 .touch-controls{display:none}
 @media (hover:none) and (pointer:coarse){
-  .touch-controls{display:block;position:absolute;inset:0;z-index:3;pointer-events:none}
+  .touch-controls{display:block;position:absolute;inset:0;z-index:3;pointer-events:auto;touch-action:none}
   .touch-move{position:absolute;top:48px;bottom:0;width:50%;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
   .touch-move-left{left:0}
   .touch-move-right{right:0}
   .touch-action-buttons{position:absolute;inset:0;pointer-events:none}
   .touch-button{position:absolute;bottom:clamp(10px,3vw,22px);width:clamp(54px,11vw,76px);height:clamp(54px,11vw,76px);border:2px solid rgba(245,218,171,.9);border-radius:50%;background:rgba(42,34,47,.76);color:#fff0d3;font:9px 'Press Start 2P',monospace;text-shadow:1px 1px #211923;box-shadow:0 3px 0 rgba(12,10,16,.65),inset 0 0 12px rgba(218,178,126,.18);pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;padding:5px}
-  .jump-button{left:clamp(10px,3vw,24px)}
   .attack-button{right:clamp(10px,3vw,24px)}
   .touch-button:active{background:rgba(132,83,61,.9);transform:scale(.96)}
 }
