@@ -44,25 +44,95 @@ function App() {
     gameRef.current = game;
 
     const makeLevel = () => {
-      game.platforms = [{x:0,y:472,w:4200,h:90,ground:true}];
-      const ledges = [
-        [280,390,170],[560,330,150],[830,405,190],[1120,350,180],[1420,300,160],
-        [1730,390,190],[2040,330,170],[2350,385,180],[2650,315,180],[2960,380,200],
-        [3290,330,180],[3580,400,180]
-      ];
-      ledges.forEach(([x,y,w])=>game.platforms.push({x,y,w,h:22}));
-      game.enemies = [];
-      [480,760,1040,1320,1610,1900,2200,2490,2790,3100,3400,3690].forEach((x,i)=>
-        game.enemies.push({x,y:430,vx:i%2? -0.65:0.65,w:34,h:42,hp:1,alive:true,state:"walk",anim:0,death:0})
-      );
-      game.projectiles = []; game.effects = [];
-      game.boss = {x:3890,y:335,w:170,h:137,hp:5,alive:true,anim:0};
-      game.player = {x:70,y:390,vx:0,vy:0,w:42,h:62,face:1,onGround:false,lives:3,hit:0,state:"idle",attack:0,anim:0,dead:false};
-      game.camera=0; game.lastShot=0; game.invuln=0; game.spawnTimer=2.6; game.bossOrbTimer=1.8;
-      game.active=true;
-      game.onHud({lives:3,bossHp:5,kills:0});
-      game.onScreen("playing");
-    };
+  // Separate ground sections create gaps and raised terrain.
+  game.platforms = [
+    {x:0,y:472,w:720,h:90,ground:true},
+    {x:790,y:472,w:540,h:90,ground:true},
+    {x:1390,y:450,w:590,h:90,ground:true},
+    {x:2050,y:472,w:560,h:90,ground:true},
+    {x:2670,y:450,w:620,h:90,ground:true},
+    {x:3370,y:472,w:830,h:90,ground:true}
+  ];
+
+  // Raised ledges and stepped terrain.
+  const ledges = [
+    [250,390,160],[500,330,140],
+    [880,390,170],[1120,325,160],
+    [1500,360,150],[1740,300,170],
+    [2140,385,170],[2400,320,160],
+    [2770,355,170],[3020,295,160],
+    [3460,390,160],[3720,330,170]
+  ];
+
+  ledges.forEach(([x,y,w]) =>
+    game.platforms.push({x,y,w,h:22})
+  );
+
+  game.enemies = [];
+
+  // Place skeletons on the surface of a platform.
+  const addEnemy = (platform, x, direction=1) => {
+    const minX = platform.x + 8;
+    const maxX = platform.x + platform.w - 42;
+
+    game.enemies.push({
+      x:Math.max(minX,Math.min(maxX,x)),
+      y:platform.y-42,
+      vx:direction*0.65,
+      minX,
+      maxX,
+      w:34,
+      h:42,
+      hp:1,
+      alive:true,
+      state:"walk",
+      anim:0,
+      death:0
+    });
+  };
+
+  // Ground enemies.
+  addEnemy(game.platforms[0],430);
+  addEnemy(game.platforms[1],1050);
+  addEnemy(game.platforms[2],1650);
+  addEnemy(game.platforms[3],2300);
+  addEnemy(game.platforms[4],2900);
+  addEnemy(game.platforms[5],3650);
+
+  // Elevated-platform enemies.
+  addEnemy(game.platforms[6],300,-1);
+  addEnemy(game.platforms[7],540,1);
+  addEnemy(game.platforms[8],930,-1);
+  addEnemy(game.platforms[9],1160,1);
+  addEnemy(game.platforms[10],1530,1);
+  addEnemy(game.platforms[11],1780,-1);
+  addEnemy(game.platforms[12],2180,1);
+  addEnemy(game.platforms[13],2430,-1);
+  addEnemy(game.platforms[14],2800,1);
+  addEnemy(game.platforms[15],3060,-1);
+  addEnemy(game.platforms[16],3490,1);
+  addEnemy(game.platforms[17],3750,-1);
+
+  game.projectiles = [];
+  game.effects = [];
+  game.boss = {x:3890,y:335,w:170,h:137,hp:5,alive:true,anim:0};
+
+  game.player = {
+    x:70,y:410,vx:0,vy:0,w:42,h:62,
+    face:1,onGround:false,lives:3,hit:0,
+    state:"idle",attack:0,anim:0,dead:false
+  };
+
+  game.camera=0;
+  game.lastShot=0;
+  game.invuln=0;
+  game.spawnTimer=2.6;
+  game.bossOrbTimer=1.8;
+  game.active=true;
+
+  game.onHud({lives:3,bossHp:5,kills:0});
+  game.onScreen("playing");
+};
     game.start = makeLevel;
 
     const drawKeyed = (image, sx, sy, sw, sh, dx, dy, dw, dh, keyMode="sheet") => {
