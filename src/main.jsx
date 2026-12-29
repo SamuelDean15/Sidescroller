@@ -21,6 +21,7 @@ function App() {
 
   const startMove = (direction, e) => {
     e.preventDefault();
+    e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     touchPointers.current[direction].add(e.pointerId);
     const game = gameRef.current;
@@ -41,6 +42,7 @@ function App() {
 
   const touchAttack = (e) => {
     e.preventDefault();
+    e.stopPropagation();
     gameRef.current?.attack?.();
   };
 
@@ -488,7 +490,7 @@ if(pl){
       </div>}
       {screen==="playing" && <>
         <div className="hud"><span>♥ {hud.lives} LIVES</span><span>☠ {hud.kills} SKELETONS</span><span className="boss-hud">WARDEN {hud.bossHp}/5</span></div>
-        <div className="touch-controls" aria-label="Touch game controls">
+        <div className="touch-controls" aria-label="Touch game controls" onPointerDown={touchJump}>
           <div
             className="touch-move touch-move-left"
             aria-label="Hold to move left"
@@ -506,7 +508,6 @@ if(pl){
             onLostPointerCapture={(e)=>stopMove("right",e)}
           />
           <div className="touch-action-buttons">
-            <button className="touch-button jump-button" aria-label="Jump" onPointerDown={touchJump}>JUMP</button>
             <button className="touch-button attack-button" aria-label="Attack" onPointerDown={touchAttack}>ATTACK</button>
           </div>
         </div>
@@ -514,7 +515,7 @@ if(pl){
       {screen==="won" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE GRAVEYARD IS SILENT</div><h2>VICTORY!</h2><p>You defeated the Warden and survived the haunted road.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
       {screen==="lost" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE DEAD CLAIM ANOTHER</div><h2>GAME OVER</h2><p>Your three lives are gone. The graveyard awaits another attempt.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
     </section>
-    <footer><span>← → MOVE</span><span>↑ JUMP</span><span>SPACE ATTACK</span><span>DEFEAT THE WARDEN: 5 HITS</span></footer>
+    <footer><span>MOVE: ← → / HOLD SCREEN SIDES</span><span>JUMP: ↑ / TAP ANYWHERE</span><span>ATTACK: SPACE / TAP ATTACK</span><span>DEFEAT THE WARDEN: 5 HITS</span></footer>
   </main>;
 }
 createRoot(document.getElementById("root")).render(<App />);
