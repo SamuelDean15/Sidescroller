@@ -44,6 +44,20 @@ function App() {
     gameRef.current?.attack?.();
   };
 
+  const clearTouchMovement = () => {
+    touchPointers.current.left.clear();
+    touchPointers.current.right.clear();
+    const game = gameRef.current;
+    if(game) {
+      game.keys.ArrowLeft = false;
+      game.keys.ArrowRight = false;
+    }
+  };
+
+  useEffect(() => {
+    if(screen !== "playing") clearTouchMovement();
+  }, [screen]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
@@ -455,7 +469,11 @@ if(pl){
     return ()=>{cancelAnimationFrame(raf);window.removeEventListener("keydown",keydown);window.removeEventListener("keyup",keyup);game.active=false;};
   }, [selected]);
 
-  const begin = () => gameRef.current?.start();
+  const begin = () => {
+    clearTouchMovement();
+    if(gameRef.current) gameRef.current.keys = {};
+    gameRef.current?.start();
+  };
   return <main className="app">
     <header><div className="brand"><span className="sigil">✥</span><div><div className="eyebrow">A SIDE-SCROLLING ADVENTURE</div><h1>GRAVEYARD QUEST</h1></div></div><div className="header-note">THREE LIVES. ONE HAUNTED ROAD.</div></header>
     <section className="stage">
