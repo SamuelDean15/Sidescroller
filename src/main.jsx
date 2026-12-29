@@ -17,6 +17,32 @@ function App() {
   const [selected, setSelected] = useState("barbarian");
   const [hud, setHud] = useState({ lives: 3, bossHp: 5, kills: 0 });
   const [muted, setMuted] = useState(false);
+  const touchPointers = useRef({ left: new Set(), right: new Set() });
+
+  const startMove = (direction, e) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    touchPointers.current[direction].add(e.pointerId);
+    const game = gameRef.current;
+    if(game) game.keys[direction === "left" ? "ArrowLeft" : "ArrowRight"] = true;
+  };
+
+  const stopMove = (direction, e) => {
+    touchPointers.current[direction].delete(e.pointerId);
+    const game = gameRef.current;
+    if(game) game.keys[direction === "left" ? "ArrowLeft" : "ArrowRight"] =
+      touchPointers.current[direction].size > 0;
+  };
+
+  const touchJump = (e) => {
+    e.preventDefault();
+    gameRef.current && (gameRef.current.jumpQueued = true);
+  };
+
+  const touchAttack = (e) => {
+    e.preventDefault();
+    gameRef.current?.attack?.();
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -37,7 +63,7 @@ function App() {
     const game = {
       active: false, last: 0, camera: 0, world: 4200, player: null,
       platforms: [], enemies: [], projectiles: [], effects: [], boss: null,
-      keys: {}, lastShot: 0, invuln: 0, spawnTimer: 0, bossOrbTimer: 0,
+      keys: {}, jumpQueued: false, lastShot: 0, invuln: 0, spawnTimer: 0, bossOrbTimer: 0,
       onHud: (v) => setHud(v), onScreen: (v) => setScreen(v),
       character: selected, images: img
     };
@@ -124,6 +150,8 @@ function App() {
   };
 
   game.camera=0;
+  game.keys={};
+  game.jumpQueued=false;
   game.lastShot=0;
   game.invuln=0;
   game.spawnTimer=2.6;
@@ -284,6 +312,8 @@ function App() {
       }
     };
 
+    game.attack = attack;
+
     const update=(dt)=>{
       if(!game.active)return;
       const p=game.player;
@@ -293,7 +323,8 @@ function App() {
       if(game.keys.ArrowLeft){p.vx=-3.1;p.face=-1;}
       if(game.keys.ArrowRight){p.vx=3.1;p.face=1;}
       p.x=Math.max(0,Math.min(game.world-p.w,p.x+p.vx));
-      if(game.keys.ArrowUp && p.onGround){p.vy=-10.8;p.onGround=false;}
+      if(game.jumpQueued && p.onGround){p.vy=-10.8;p.onGround=false;}
+      game.jumpQueued=false;
       p.vy=Math.min(12,p.vy+.52);
       const oldY=p.y;p.y+=p.vy;p.onGround=false;
       game.platforms.forEach(pl=>{
@@ -416,6 +447,7 @@ if(pl){
     const keydown=(e)=>{
       if(["ArrowLeft","ArrowRight","ArrowUp","Space"].includes(e.code))e.preventDefault();
       game.keys[e.code==="Space"?"Space":e.code]=true;
+      if(e.code==="ArrowUp" && !e.repeat)game.jumpQueued=true;
       if(e.code==="Space")attack();
     };
     const keyup=(e)=>{game.keys[e.code==="Space"?"Space":e.code]=false;};
@@ -436,7 +468,31 @@ if(pl){
           <button className="primary" onClick={begin}>BEGIN ADVENTURE</button>
         </div>
       </div>}
-      {screen==="playing" && <div className="hud"><span>♥ {hud.lives} LIVES</span><span>☠ {hud.kills} SKELETONS</span><span className="boss-hud">WARDEN {hud.bossHp}/5</span></div>}
+      {screen==="playing" && <>
+        <div className="hud"><span>♥ {hud.lives} LIVES</span><span>☠ {hud.kills} SKELETONS</span><span className="boss-hud">WARDEN {hud.bossHp}/5</span></div>
+        <div className="touch-controls" aria-label="Touch game controls">
+          <div
+            className="touch-move touch-move-left"
+            aria-label="Hold to move left"
+            onPointerDown={(e)=>startMove("left",e)}
+            onPointerUp={(e)=>stopMove("left",e)}
+            onPointerCancel={(e)=>stopMove("left",e)}
+            onLostPointerCapture={(e)=>stopMove("left",e)}
+          />
+          <div
+            className="touch-move touch-move-right"
+            aria-label="Hold to move right"
+            onPointerDown={(e)=>startMove("right",e)}
+            onPointerUp={(e)=>stopMove("right",e)}
+            onPointerCancel={(e)=>stopMove("right",e)}
+            onLostPointerCapture={(e)=>stopMove("right",e)}
+          />
+          <div className="touch-action-buttons">
+            <button className="touch-button jump-button" aria-label="Jump" onPointerDown={touchJump}>JUMP</button>
+            <button className="touch-button attack-button" aria-label="Attack" onPointerDown={touchAttack}>ATTACK</button>
+          </div>
+        </div>
+      </>}
       {screen==="won" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE GRAVEYARD IS SILENT</div><h2>VICTORY!</h2><p>You defeated the Warden and survived the haunted road.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
       {screen==="lost" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE DEAD CLAIM ANOTHER</div><h2>GAME OVER</h2><p>Your three lives are gone. The graveyard awaits another attempt.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
     </section>
