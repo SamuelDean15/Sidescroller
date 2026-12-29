@@ -273,7 +273,7 @@ function App() {
         game.projectiles.push({type:"arrow",x:p.x+p.face*35,y:p.y+24,vx:p.face*10,vy:0,life:1.3});
       } else {
         if(now-game.lastShot<1.05)return;p.attack=.65;game.lastShot=now;
-        game.projectiles.push({type:"fireball",x:p.x+p.face*35,y:p.y+24,vx:p.face*5,vy:-1.3,life:1.8});
+        game.projectiles.push({type:"fireball",x:p.x+p.face*35,y:p.y+24,vx:p.face*5,vy:0,life:1.8});
       }
     };
 
@@ -295,14 +295,44 @@ function App() {
       if(p.y>H+80)damagePlayer();
       p.state=p.hit>0?"hit":p.attack>0?"attack":p.vx!==0?"walk":"idle";
       game.enemies.forEach(e=>{
-        if(!e.alive){e.death+=dt;return;}
-        e.anim+=dt*8;e.x+=e.vx;
-        if(e.x<80||e.x>game.world-300)e.vx*=-1;
-        if(Math.abs((p.x+p.w/2)-(e.x+e.w/2))<31&&Math.abs((p.y+p.h)-(e.y+e.h))<48){
-          if(p.vy>1&&p.y+p.h<e.y+18){e.alive=false;e.death=0;p.vy=-7;}
-          else damagePlayer();
-        }
-      });
+  if(!e.alive){
+    e.death+=dt;
+    return;
+  }
+
+  e.anim+=dt*8;
+  e.x+=e.vx;
+
+  // Patrol back and forth within the platform.
+  if(e.x<=e.minX){
+    e.x=e.minX;
+    e.vx=Math.abs(e.vx);
+  }
+
+  if(e.x>=e.maxX){
+    e.x=e.maxX;
+    e.vx=-Math.abs(e.vx);
+  }
+
+  // Check actual overlap between player and skeleton.
+  const overlapping =
+    p.x < e.x+e.w &&
+    p.x+p.w > e.x &&
+    p.y < e.y+e.h &&
+    p.y+p.h > e.y;
+
+  if(overlapping){
+    // A stomp only works when falling onto the skeleton.
+    if(p.vy>0 && oldY+p.h<=e.y+14){
+      e.alive=false;
+      e.death=0;
+      p.vy=-7;
+      p.y=e.y-p.h;
+    } else {
+      damagePlayer();
+    }
+  }
+});
       game.projectiles.forEach(pr=>{
         pr.x+=pr.vx;pr.y+=pr.vy;pr.life-=dt;
         if(pr.type==="orb"){
@@ -327,8 +357,35 @@ function App() {
         }
         game.spawnTimer-=dt;
         if(game.spawnTimer<=0){
-          const sx=Math.max(game.camera+40,game.boss.x-230);
-          game.enemies.push({x:sx,y:430,vx:-.8,w:34,h:42,hp:1,alive:true,state:"walk",anim:0,death:0});
+          const nearbyPlatforms = game.platforms.filter(pl =>
+  pl.x < game.boss.x-100 &&
+  pl.x+pl.w > game.boss.x-520
+);
+
+const pl = nearbyPlatforms[
+  Math.floor(Math.random()*nearbyPlatforms.length)
+];
+
+if(pl){
+  const minX=pl.x+8;
+  const maxX=pl.x+pl.w-42;
+  const sx=Math.max(minX,Math.min(maxX,game.boss.x-230));
+
+  game.enemies.push({
+    x:sx,
+    y:pl.y-42,
+    vx:-0.8,
+    minX,
+    maxX,
+    w:34,
+    h:42,
+    hp:1,
+    alive:true,
+    state:"walk",
+    anim:0,
+    death:0
+  });
+}
           game.spawnTimer=4.3;
         }
       }
