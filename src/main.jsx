@@ -19,7 +19,7 @@ function App() {
   const [muted, setMuted] = useState(false);
   const touchPointers = useRef({ left: new Set(), right: new Set() });
   const pendingTouches = useRef(new Map());
-  const HOLD_TO_MOVE_MS = 350;
+  const HOLD_TO_MOVE_MS = 300;
 
   const startMove = (direction, e) => {
     e.preventDefault();
@@ -91,7 +91,9 @@ function App() {
     const img = {};
     const paths = {
       bg: "graveyard-background.webp", barbarian: "Barbarian.gif", archer: "Archer.gif",
-      mage: "Wizard.gif", enemy: "skeleton-enemy.gif", boss: "skeleton-boss.gif"
+      mage: "Wizard.gif", enemy: "skeleton-enemy.gif", boss: "skeleton-boss.gif",
+      pirateBg: "piratebackground.webp", pirateBoss: "pirate-boss-transparent.gif",
+      anchor1: "anchor1.png", anchor2: "anchor2.png", anchor3: "anchor3.png"
     };
     let loaded = 0;
     Object.entries(paths).forEach(([key, file]) => {
@@ -109,7 +111,7 @@ function App() {
     };
     gameRef.current = game;
 
-    const makeLevel = () => {
+    const makeLevel = () => {\n  game.level = 1;\n  game.world = 4200;
   // Separate ground sections create gaps and raised terrain.
   game.platforms = [
     {x:0,y:472,w:720,h:90,ground:true},
@@ -201,7 +203,44 @@ function App() {
   game.onHud({lives:3,bossHp:5,kills:0});
   game.onScreen("playing");
 };
+    const makePirateLevel = () => {
+      game.level = 2;
+      game.world = 960;
+      game.platforms = [
+        {x:0,y:480,w:960,h:100,ground:true},
+        {x:115,y:365,w:205,h:24},
+        {x:378,y:292,w:205,h:24},
+        {x:640,y:365,w:205,h:24}
+      ];
+      game.enemies = [];
+      game.projectiles = [];
+      game.effects = [];
+      game.boss = {x:0,y:0,w:0,h:0,hp:0,alive:false,anim:0};
+      game.anchors = [
+        {image:"anchor1", label:"ANCHOR 1", angle:-Math.PI/2, radius:205, speed:0.72, spin:0.9, size:54},
+        {image:"anchor2", label:"ANCHOR 2", angle:Math.PI/2, radius:145, speed:-1.05, spin:-1.35, size:48},
+        {image:"anchor3", label:"ANCHOR 3", angle:0, radius:245, speed:1.48, spin:1.9, size:58}
+      ];
+      game.levelTime = 60;
+      game.player = {
+        x:458,y:418,vx:0,vy:0,w:42,h:62,
+        face:1,onGround:false,lives:3,hit:0,
+        state:"idle",attack:0,anim:0,dead:false
+      };
+      game.camera = 0;
+      game.keys = {};
+      game.jumpQueued = false;
+      game.lastShot = 0;
+      game.invuln = 0;
+      game.spawnTimer = 0;
+      game.bossOrbTimer = 0;
+      game.active = true;
+      game.onHud({lives:3,bossHp:0,kills:0,level:2,time:60});
+      game.onScreen("playing");
+    };
+
     game.start = makeLevel;
+    game.startPirateLevel = makePirateLevel;
 
     const drawKeyed = (image, sx, sy, sw, sh, dx, dy, dw, dh, keyMode="sheet") => {
       if (!image?.complete || !image.naturalWidth) return false;
@@ -261,6 +300,77 @@ function App() {
 
     const draw = (dt) => {
       ctx.clearRect(0,0,W,H);
+      if(game.level === 2) {
+        const bg = img.pirateBg;
+        if(bg?.complete && bg.naturalWidth) {
+          const scale = Math.max(W/bg.naturalWidth, H/bg.naturalHeight);
+          const sw = W/scale, sh = H/scale;
+          ctx.drawImage(bg,(bg.naturalWidth-sw)/2,(bg.naturalHeight-sh)/2,sw,sh,0,0,W,H);
+        } else {
+          ctx.fillStyle="#54b7d8";ctx.fillRect(0,0,W,H);
+        }
+
+        // Animated pirate boss stays in the distance as scenery.
+        const pirate = img.pirateBoss;
+        if(pirate?.complete && pirate.naturalWidth) {
+          ctx.imageSmoothingEnabled=false;
+          ctx.drawImage(pirate,424,94,112,112);
+        }
+        // Three wooden ledges, with a plank-and-beam treatment.
+        game.platforms.forEach((pl,i)=>{
+          if(pl.ground) return;
+          ctx.fillStyle="#57351f";ctx.fillRect(pl.x,pl.y,pl.w,pl.h);
+          ctx.fillStyle="#a66b36";ctx.fillRect(pl.x,pl.y,pl.w,6);
+          ctx.fillStyle="#d29a58";ctx.fillRect(pl.x+4,pl.y+7,pl.w-8,3);
+          for(let bx=pl.x+22;bx<pl.x+pl.w;bx+=48){
+            ctx.fillStyle="#714323";ctx.fillRect(bx,pl.y+2,3,pl.h-3);
+            ctx.fillStyle="#e0ad6a";ctx.fillRect(bx+8,pl.y+12,4,4);
+          }
+          ctx.fillStyle="#704323";ctx.fillRect(pl.x+12,pl.y+pl.h,10,18);
+          ctx.fillRect(pl.x+pl.w-22,pl.y+pl.h,10,18);
+        });
+        // Ground deck.
+        ctx.fillStyle="#714323";ctx.fillRect(0,480,W,60);
+        ctx.fillStyle="#b77a3f";ctx.fillRect(0,480,W,7);
+        for(let x=0;x<W;x+=58){
+          ctx.fillStyle="#4d2d1b";ctx.fillRect(x,488,3,52);
+          ctx.fillStyle="#d29a58";ctx.fillRect(x+12,500,5,5);
+        }
+
+        // Anchors orbit the arena and rotate independently.
+        game.anchors.forEach(a=>{
+          const ax=480+Math.cos(a.angle)*a.radius;
+          const ay=270+Math.sin(a.angle)*a.radius*0.56;
+          const anchor=img[a.image];
+          if(anchor?.complete && anchor.naturalWidth){
+            ctx.save();ctx.translate(ax,ay);ctx.rotate(a.angle*a.spin);
+            ctx.imageSmoothingEnabled=false;
+            ctx.drawImage(anchor,-a.size/2,-a.size/2,a.size,a.size);
+            ctx.restore();
+          }
+          ctx.fillStyle="#fff";ctx.font="10px monospace";ctx.textAlign="center";
+          ctx.shadowColor="#26313b";ctx.shadowBlur=3;
+          ctx.fillText(a.label,ax,ay-a.size/2-7);ctx.shadowBlur=0;
+        });
+
+        const p=game.player;
+        if(p){
+          if(p.hit>0 && Math.floor(p.hit*18)%2===0) ctx.globalAlpha=.35;
+          sprite(game.character,p.state,p.x-13,p.y-16,68,82,p.face,p.anim) || drawFallbackHero(p.x,p.y,p.w,p.h);
+          ctx.globalAlpha=1;
+        }
+
+        // White countdown clock, kept legible over the background.
+        const secs=Math.max(0,Math.ceil(game.levelTime));
+        ctx.textAlign="center";ctx.font="bold 25px monospace";
+        ctx.fillStyle="#fff";ctx.shadowColor="#18222c";ctx.shadowBlur=5;
+        ctx.fillText(`TIME ${String(Math.floor(secs/60)).padStart(2,"0")}:${String(secs%60).padStart(2,"0")}`,480,38);
+        ctx.shadowBlur=0;
+        ctx.fillStyle="rgba(20,17,28,.65)";ctx.fillRect(14,12,270,30);
+        ctx.fillStyle="#fff";ctx.font="12px monospace";ctx.textAlign="left";
+        ctx.fillText("← → MOVE   ↑ JUMP",24,32);
+        return;
+      }
       // Parallax graveyard background.
       if(img.bg?.complete && img.bg.naturalWidth){
         ctx.drawImage(img.bg,0,0,480,270,0,0,W,H);
@@ -326,7 +436,7 @@ function App() {
       game.boss.hp--;
       game.effects.push({x:game.boss.x+75,y:game.boss.y+70,t:0});
       game.onHud({lives:game.player.lives,bossHp:game.boss.hp,kills:game.enemies.filter(e=>!e.alive).length});
-      if(game.boss.hp<=0){game.boss.alive=false;game.active=false;game.onScreen("won");}
+      if(game.boss.hp<=0){game.boss.alive=false;game.active=false;game.onScreen("level1won");}
     };
     const attack=()=>{
       const p=game.player;if(!game.active||p.attack>0)return;
@@ -372,6 +482,25 @@ function App() {
       });
       if(p.y>H+80)damagePlayer();
       p.state=p.hit>0?"hit":p.attack>0?"attack":p.vx!==0?"walk":"idle";
+
+      if(game.level === 2) {
+        game.levelTime = Math.max(0, game.levelTime-dt);
+        game.anchors.forEach(a=>{
+          a.angle += a.speed*dt;
+          const ax=480+Math.cos(a.angle)*a.radius;
+          const ay=270+Math.sin(a.angle)*a.radius*0.56;
+          const px=p.x+p.w/2, py=p.y+p.h/2;
+          if(p.hit<=0 && Math.hypot(px-ax,py-ay)<a.size*0.58+22) damagePlayer();
+        });
+        game.camera=0; // Fixed arena: Level 2 never scrolls.
+        game.onHud({lives:p.lives,bossHp:0,kills:0,level:2,time:game.levelTime});
+        if(game.levelTime<=0 && game.active) {
+          game.active=false;
+          game.onScreen("level2won");
+        }
+        return;
+      }
+
       game.enemies.forEach(e=>{
   if(!e.alive){
     e.death+=dt;
@@ -513,7 +642,7 @@ if(pl){
         </div>
       </div>}
       {screen==="playing" && <>
-        <div className="hud"><span>♥ {hud.lives} LIVES</span><span>☠ {hud.kills} SKELETONS</span><span className="boss-hud">WARDEN {hud.bossHp}/5</span></div>
+        <div className="hud"><span>♥ {hud.lives} LIVES</span>{hud.level===2 ? <span>LEVEL 2 · SURVIVE THE ANCHORS</span> : <><span>☠ {hud.kills} SKELETONS</span><span className="boss-hud">WARDEN {hud.bossHp}/5</span></>}</div>
         <div className="touch-controls" aria-label="Touch game controls" onPointerDown={touchJump}>
           <div
             className="touch-move touch-move-left"
@@ -536,7 +665,8 @@ if(pl){
           </div>
         </div>
       </>}
-      {screen==="won" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE GRAVEYARD IS SILENT</div><h2>VICTORY!</h2><p>You defeated the Warden and survived the haunted road.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
+      {screen==="level1won" && <div className="overlay"><div className="panel result"><div className="eyebrow">LEVEL 1 COMPLETE</div><h2>THE WARDEN FALLS!</h2><p>The graveyard is behind you. A pirate arena awaits.</p><button className="primary" onClick={()=>gameRef.current?.startPirateLevel?.()}>ENTER LEVEL 2</button></div></div>}
+      {screen==="level2won" && <div className="overlay"><div className="panel result"><div className="eyebrow">LEVEL 2 COMPLETE</div><h2>YOU SURVIVED!</h2><p>You outlasted all three spinning anchors.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
       {screen==="lost" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE DEAD CLAIM ANOTHER</div><h2>GAME OVER</h2><p>Your three lives are gone. The graveyard awaits another attempt.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
     </section>
     <footer><span>MOVE: ← → / HOLD SCREEN SIDES</span><span>JUMP: ↑ / TAP ANYWHERE</span><span>ATTACK: SPACE / TAP ATTACK</span><span>DEFEAT THE WARDEN: 5 HITS</span></footer>
