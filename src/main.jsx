@@ -111,7 +111,9 @@ function App() {
     };
     gameRef.current = game;
 
-    const makeLevel = () => {\n  game.level = 1;\n  game.world = 4200;
+    const makeLevel = () => {
+  game.level = 1;
+  game.world = 4200;
   // Separate ground sections create gaps and raised terrain.
   game.platforms = [
     {x:0,y:472,w:720,h:90,ground:true},
@@ -316,6 +318,11 @@ function App() {
           ctx.imageSmoothingEnabled=false;
           ctx.drawImage(pirate,424,94,112,112);
         }
+        ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="bold 15px monospace";
+        ctx.shadowColor="#24303b";ctx.shadowBlur=4;
+        ctx.fillText("PIRATE BOSS",480,88);
+        ctx.shadowBlur=0;
+
         // Three wooden ledges, with a plank-and-beam treatment.
         game.platforms.forEach((pl,i)=>{
           if(pl.ground) return;
@@ -492,7 +499,7 @@ function App() {
           const px=p.x+p.w/2, py=p.y+p.h/2;
           if(p.hit<=0 && Math.hypot(px-ax,py-ay)<a.size*0.58+22) damagePlayer();
         });
-        game.camera=0; // Fixed arena: Level 2 never scrolls.
+        game.camera=0;
         game.onHud({lives:p.lives,bossHp:0,kills:0,level:2,time:game.levelTime});
         if(game.levelTime<=0 && game.active) {
           game.active=false;
