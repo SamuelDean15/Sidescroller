@@ -210,18 +210,18 @@ function App() {
       game.world = 960;
       game.platforms = [
         {x:0,y:480,w:960,h:100,ground:true},
-        {x:115,y:365,w:205,h:24},
-        {x:378,y:292,w:205,h:24},
-        {x:640,y:365,w:205,h:24}
+        {x:115,y:405,w:205,h:24},
+        {x:360,y:375,w:240,h:24},
+        {x:640,y:405,w:205,h:24}
       ];
       game.enemies = [];
       game.projectiles = [];
       game.effects = [];
       game.boss = {x:0,y:0,w:0,h:0,hp:0,alive:false,anim:0};
       game.anchors = [
-        {image:"anchor1", label:"ANCHOR 1", angle:-Math.PI/2, radius:205, speed:0.72, spin:0.9, size:54},
-        {image:"anchor2", label:"ANCHOR 2", angle:Math.PI/2, radius:145, speed:-1.05, spin:-1.35, size:48},
-        {image:"anchor3", label:"ANCHOR 3", angle:0, radius:245, speed:1.48, spin:1.9, size:58}
+        {image:"anchor1", label:"ANCHOR 1", angle:-Math.PI/2, rx:420, ry:185, speed:0.62, spin:1.0, rotation:0, size:58},
+        {image:"anchor2", label:"ANCHOR 2", angle:Math.PI/2, rx:315, ry:220, speed:-0.92, spin:-1.4, rotation:0, size:58},
+        {image:"anchor3", label:"ANCHOR 3", angle:0, rx:205, ry:235, speed:1.28, spin:2.0, rotation:0, size:62}
       ];
       game.levelTime = 60;
       game.player = {
@@ -315,13 +315,10 @@ function App() {
         // Animated pirate boss stays in the distance as scenery.
         const pirate = img.pirateBoss;
         if(pirate?.complete && pirate.naturalWidth) {
+          // Draw the animated GIF every game frame so its 81-frame animation is visible.
           ctx.imageSmoothingEnabled=false;
-          ctx.drawImage(pirate,424,94,112,112);
+          ctx.drawImage(pirate,414,72,132,132);
         }
-        ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="bold 15px monospace";
-        ctx.shadowColor="#24303b";ctx.shadowBlur=4;
-        ctx.fillText("PIRATE BOSS",480,88);
-        ctx.shadowBlur=0;
 
         // Three wooden ledges, with a plank-and-beam treatment.
         game.platforms.forEach((pl,i)=>{
@@ -346,11 +343,11 @@ function App() {
 
         // Anchors orbit the arena and rotate independently.
         game.anchors.forEach(a=>{
-          const ax=480+Math.cos(a.angle)*a.radius;
-          const ay=270+Math.sin(a.angle)*a.radius*0.56;
+          const ax=480+Math.cos(a.angle)*a.rx;
+          const ay=270+Math.sin(a.angle)*a.ry;
           const anchor=img[a.image];
           if(anchor?.complete && anchor.naturalWidth){
-            ctx.save();ctx.translate(ax,ay);ctx.rotate(a.angle*a.spin);
+            ctx.save();ctx.translate(ax,ay);ctx.rotate(a.rotation);
             ctx.imageSmoothingEnabled=false;
             ctx.drawImage(anchor,-a.size/2,-a.size/2,a.size,a.size);
             ctx.restore();
@@ -494,10 +491,11 @@ function App() {
         game.levelTime = Math.max(0, game.levelTime-dt);
         game.anchors.forEach(a=>{
           a.angle += a.speed*dt;
-          const ax=480+Math.cos(a.angle)*a.radius;
-          const ay=270+Math.sin(a.angle)*a.radius*0.56;
+          a.rotation += a.spin*dt;
+          const ax=480+Math.cos(a.angle)*a.rx;
+          const ay=270+Math.sin(a.angle)*a.ry;
           const px=p.x+p.w/2, py=p.y+p.h/2;
-          if(p.hit<=0 && Math.hypot(px-ax,py-ay)<a.size*0.58+22) damagePlayer();
+          if(p.hit<=0 && Math.hypot(px-ax,py-ay)<a.size*0.58+27) damagePlayer();
         });
         game.camera=0;
         game.onHud({lives:p.lives,bossHp:0,kills:0,level:2,time:game.levelTime});
