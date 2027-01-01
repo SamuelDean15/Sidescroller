@@ -5,9 +5,9 @@ import "./style.css";
 
 const ASSET = `${import.meta.env.BASE_URL}`;
 const characters = [
-  { id: "barbarian", name: "Barbarian", description: "Close-range melee • quick strikes", attack: "melee" },
+  { id: "barbarian", name: "Barbarian", description: "Slow fireballs • area damage", attack: "fireball" },
   { id: "archer", name: "Archer", description: "Fast arrows • precise range", attack: "arrow" },
-  { id: "mage", name: "Mage", description: "Slow fireballs • area damage", attack: "fireball" }
+  { id: "mage", name: "Mage", description: "Close-range melee • quick strikes", attack: "melee" }
 ];
 
 function App() {
@@ -92,7 +92,7 @@ function App() {
     const paths = {
       bg: "graveyard-background.webp", barbarian: "Barbarian.gif", archer: "Archer.gif",
       mage: "Wizard.gif", enemy: "skeleton-enemy.gif", boss: "skeleton-boss.gif",
-      pirateBg: "piratebackground.webp", pirateBoss: "pirate-boss-transparent.gif",
+      pirateBg: "piratebackground.webp", pirateBoss: "pirate-boss-frames.png",
       anchor1: "anchor1.png", anchor2: "anchor2.png", anchor3: "anchor3.png"
     };
     let loaded = 0;
@@ -210,9 +210,9 @@ function App() {
       game.world = 960;
       game.platforms = [
         {x:0,y:480,w:960,h:100,ground:true},
-        {x:115,y:405,w:205,h:24},
-        {x:360,y:375,w:240,h:24},
-        {x:640,y:405,w:205,h:24}
+        {x:105,y:438,w:220,h:24},
+        {x:360,y:420,w:240,h:24},
+        {x:635,y:438,w:220,h:24}
       ];
       game.enemies = [];
       game.projectiles = [];
@@ -224,6 +224,7 @@ function App() {
         {image:"anchor3", label:"ANCHOR 3", angle:0, rx:205, ry:235, speed:1.28, spin:2.0, rotation:0, size:62}
       ];
       game.levelTime = 60;
+      game.pirateAnim = 0;
       game.player = {
         x:458,y:418,vx:0,vy:0,w:42,h:62,
         face:1,onGround:false,lives:3,hit:0,
@@ -315,9 +316,11 @@ function App() {
         // Animated pirate boss stays in the distance as scenery.
         const pirate = img.pirateBoss;
         if(pirate?.complete && pirate.naturalWidth) {
-          // Draw the animated GIF every game frame so its 81-frame animation is visible.
+          const frameW = Math.floor(pirate.naturalWidth/9);
+          const frameH = Math.floor(pirate.naturalHeight/9);
+          const frame = Math.floor(game.pirateAnim || 0) % 81;
           ctx.imageSmoothingEnabled=false;
-          ctx.drawImage(pirate,414,72,132,132);
+          ctx.drawImage(pirate,(frame%9)*frameW,Math.floor(frame/9)*frameH,frameW,frameH,414,72,132,132);
         }
 
         // Three wooden ledges, with a plank-and-beam treatment.
@@ -343,8 +346,8 @@ function App() {
 
         // Anchors orbit the arena and rotate independently.
         game.anchors.forEach(a=>{
-          const ax=480+Math.cos(a.angle)*a.rx;
-          const ay=270+Math.sin(a.angle)*a.ry;
+          const ax=a.x;
+          const ay=a.y;
           const anchor=img[a.image];
           if(anchor?.complete && anchor.naturalWidth){
             ctx.save();ctx.translate(ax,ay);ctx.rotate(a.rotation);
@@ -446,23 +449,16 @@ function App() {
       const p=game.player;if(!game.active||p.attack>0)return;
       const now=performance.now()/1000;
       if(game.character==="barbarian"){
-        p.attack=.38;
-        game.effects.push({x:p.x+p.face*48,y:p.y+25,t:0,melee:true,face:p.face});
-        if(game.boss.alive && Math.abs((p.x+p.face*55)-game.boss.x)<115)damageBoss();
-        game.enemies.forEach(e=>{if(e.alive&&Math.abs((p.x+p.face*45)-e.x)<65){e.alive=false;e.death=0;}});
+        if(now-game.lastShot<1.05)return;p.attack=.65;game.lastShot=now;
+        game.projectiles.push({type:"fireball",x:p.x+p.face*35,y:p.y+24,startY:p.y+24,vx:p.face*5,vy:0,life:1.8});
       } else if(game.character==="archer"){
         if(now-game.lastShot<.22)return;p.attack=.22;game.lastShot=now;
         game.projectiles.push({type:"arrow",x:p.x+p.face*35,y:p.y+24,vx:p.face*10,vy:0,life:1.3});
       } else {
-        if(now-game.lastShot<1.05)return;p.attack=.65;game.lastShot=now;
-        game.projectiles.push({type:"fireball",
-  x:p.x+p.face*35,
-  y:p.y+24,
-  startY:p.y+24,
-  vx:p.face*5,
-  vy:0,
-  life:1.8
-});
+        p.attack=.38;
+        game.effects.push({x:p.x+p.face*48,y:p.y+25,t:0,melee:true,face:p.face});
+        if(game.boss.alive && Math.abs((p.x+p.face*55)-game.boss.x)<115)damageBoss();
+        game.enemies.forEach(e=>{if(e.alive&&Math.abs((p.x+p.face*45)-e.x)<65){e.alive=false;e.death=0;}});
       }
     };
 
@@ -489,11 +485,12 @@ function App() {
 
       if(game.level === 2) {
         game.levelTime = Math.max(0, game.levelTime-dt);
+        game.pirateAnim = (game.pirateAnim || 0) + dt*10;
         game.anchors.forEach(a=>{
           a.angle += a.speed*dt;
           a.rotation += a.spin*dt;
-          const ax=480+Math.cos(a.angle)*a.rx;
-          const ay=270+Math.sin(a.angle)*a.ry;
+          const ax=a.x;
+          const ay=a.y;
           const px=p.x+p.w/2, py=p.y+p.h/2;
           if(p.hit<=0 && Math.hypot(px-ax,py-ay)<a.size*0.58+27) damagePlayer();
         });
@@ -674,7 +671,4 @@ if(pl){
       {screen==="level2won" && <div className="overlay"><div className="panel result"><div className="eyebrow">LEVEL 2 COMPLETE</div><h2>YOU SURVIVED!</h2><p>You outlasted all three spinning anchors.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
       {screen==="lost" && <div className="overlay"><div className="panel result"><div className="eyebrow">THE DEAD CLAIM ANOTHER</div><h2>GAME OVER</h2><p>Your three lives are gone. The graveyard awaits another attempt.</p><button className="primary" onClick={()=>setScreen("menu")}>BACK TO HERO SELECT</button></div></div>}
     </section>
-    <footer><span>MOVE: ← → / HOLD SCREEN SIDES</span><span>JUMP: ↑ / TAP ANYWHERE</span><span>ATTACK: SPACE / TAP ATTACK</span><span>DEFEAT THE WARDEN: 5 HITS</span></footer>
-  </main>;
-}
-createRoot(document.getElementById("root")).render(<App />);
+    <footer><span>MOVE: ← → / HOLD SCREEN SIDES</span><span>JUMP: ↑ / TAP ANYWHERE</span><span>ATTACK: SPACE / TAP ATTACK</span>
